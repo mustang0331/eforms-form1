@@ -159,38 +159,23 @@ def test_suggestions_put_the_saved_value_first_and_pass_the_checks(configured):
     assert all(gui.check_need(x) is None for x in gui.TRUST_TITLES + gui.CLEO_TITLES + gui.MODELS)
 
 
-# ---------- the window ----------
-@pytest.fixture(scope="session")
-def tk_root():
-    """ONE Tk for the whole run: creating Tk again and again in one process fails now and then on Windows ("Can't
-    find a usable tk.tcl"), which skipped a test at random. No display = skipped, except on Windows (a real failure)."""
-    tk = pytest.importorskip("tkinter")
-    if os.name == "nt" and os.environ.get("ATF_GUI_SHOTS"):
+# ---------- the window (fixtures tk_root / root are in conftest: one Tk for every test file) ----------
+def grab(win, path):
+    """A PNG of a window as it shows on screen (ATF_GUI_SHOTS; needs Pillow). Also used by test_gui_inventory."""
+    from PIL import ImageGrab
+    win.update()
+    win.after(300)
+    win.update()
+    if os.name == "nt":
         import ctypes
-        ctypes.windll.shcore.SetProcessDpiAwareness(1)  # as gui.main(): screenshots show the real thing
-    try:
-        r = tk.Tk()
-    except tk.TclError as e:
-        if os.name == "nt":
-            raise
-        pytest.skip(f"no display ({e})")
-    r.withdraw()
-    yield r
-    tk.Tk.destroy(r)
-
-
-@pytest.fixture
-def root(tk_root, monkeypatch):
-    """The shared Tk, emptied; message boxes recorded in .shown; destroy() (closing the app) recorded, not done."""
-    for w in tk_root.winfo_children():
-        w.destroy()
-    tk_root.shown, tk_root.closed = [], False
-    monkeypatch.setattr(tk_root, "destroy", lambda: setattr(tk_root, "closed", True), raising=False)
-    for name in ("showinfo", "showerror"):
-        monkeypatch.setattr(gui.messagebox, name, lambda *a, **k: tk_root.shown.append(a))
-    yield tk_root
-    for w in tk_root.winfo_children():
-        w.destroy()
+        hwnd = ctypes.windll.user32.GetParent(win.winfo_id())
+        rect = (ctypes.c_long * 4)()
+        ctypes.windll.dwmapi.DwmGetWindowAttribute(hwnd, 9, ctypes.byref(rect), ctypes.sizeof(rect))
+        box = tuple(rect)
+    else:
+        box = (win.winfo_rootx(), win.winfo_rooty(), win.winfo_rootx() + win.winfo_width(),
+               win.winfo_rooty() + win.winfo_height())
+    ImageGrab.grab(bbox=box, all_screens=True).save(path)
 
 
 def test_window_first_run_trust(sandbox, root):
@@ -314,19 +299,7 @@ def test_screenshots(sandbox, root):
     w = app.wizard
 
     def shot(name):
-        root.update()
-        root.after(300)
-        root.update()
-        if os.name == "nt":
-            import ctypes
-            hwnd = ctypes.windll.user32.GetParent(root.winfo_id())
-            rect = (ctypes.c_long * 4)()
-            ctypes.windll.dwmapi.DwmGetWindowAttribute(hwnd, 9, ctypes.byref(rect), ctypes.sizeof(rect))
-            box = tuple(rect)
-        else:
-            box = (root.winfo_rootx(), root.winfo_rooty(), root.winfo_rootx() + root.winfo_width(),
-                   root.winfo_rooty() + root.winfo_height())
-        ImageGrab.grab(bbox=box, all_screens=True).save(out / f"{name}.png")
+        grab(root, out / f"{name}.png")
 
     root.geometry("+20+20")
     root.lift()

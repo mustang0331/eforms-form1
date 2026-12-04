@@ -231,6 +231,42 @@ def pick(title):
     return f
 
 
+# ---------- the window (src/gui.py, src/gui_inventory.py) ----------
+@pytest.fixture(scope="session")
+def tk_root():
+    """ONE Tk for the whole run: creating Tk again and again in one process fails now and then on Windows ("Can't
+    find a usable tk.tcl"), which skipped a test at random. No display = skipped, except on Windows (a real failure)."""
+    import os
+    tk = pytest.importorskip("tkinter")
+    if os.name == "nt" and os.environ.get("ATF_GUI_SHOTS"):
+        import ctypes
+        ctypes.windll.shcore.SetProcessDpiAwareness(1)  # as gui.main(): screenshots show the real thing
+    try:
+        r = tk.Tk()
+    except tk.TclError as e:
+        if os.name == "nt":
+            raise
+        pytest.skip(f"no display ({e})")
+    r.withdraw()
+    yield r
+    tk.Tk.destroy(r)
+
+
+@pytest.fixture
+def root(tk_root, monkeypatch):
+    """The shared Tk, emptied; message boxes recorded in .shown; destroy() (closing the app) recorded, not done."""
+    import gui
+    for w in tk_root.winfo_children():
+        w.destroy()
+    tk_root.shown, tk_root.closed = [], False
+    monkeypatch.setattr(tk_root, "destroy", lambda: setattr(tk_root, "closed", True), raising=False)
+    for name in ("showinfo", "showerror"):
+        monkeypatch.setattr(gui.messagebox, name, lambda *a, **k: tk_root.shown.append(a))
+    yield tk_root
+    for w in tk_root.winfo_children():
+        w.destroy()
+
+
 # ---------- fake eForms portal ----------
 FORM = """<div class="modal" id="aff"><button id="closeModalBtn" onclick="this.parentNode.remove()">I affirm</button></div>
 <input type="checkbox" id="Trust">
