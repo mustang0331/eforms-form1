@@ -189,7 +189,13 @@ plain CLI, kept for debugging/scripting:
   the same answers and compares the files: keep them identical when either changes. Window: `App` (home when set up:
   open the menu in a terminal, Change my settings, desktop shortcut via WScript.Shell), `Wizard` (steps skipped for
   trust vs individual; `Form.refill` = a new template or kind only changes answers still at their old default),
-  `PersonDialog`. Files via the OS Open window (full paths kept). Sizes in px go through `App.px` (display
+  `PersonDialog`. Files via the OS Open window (full paths kept). Free-text fields with known answers (your and
+  others' trust title, CLEO title, model, default length) are `Form.suggest` = editable ttk.Combobox: field default
+  first, then `Setup.suggest` (saved, template, `TRUST_TITLES`/`CLEO_TITLES`/`MODELS`/`COMMON_LENGTHS`), each filtered
+  by the field's check (`suggestions()`); it saves exactly the typed text. Description: only a "Use the standard
+  description" button (= `ui.DEFAULT_DESCRIPTION`); never offer other wording (federal form). For the main window:
+  `suggest_calibers(rows)` / `suggest_lengths(rows)` = inventory values most used first (`caliber_key` /
+  numeric), then `COMMON_CALIBERS` / `COMMON_LENGTHS` (sources in their docstrings). Sizes in px go through `App.px` (display
   scaling). Tests share ONE Tk (re-creating Tk fails now and then on Windows: "Can't find a usable tk.tcl");
   `ATF_GUI_SHOTS=<folder>` + Pillow = a PNG of every page. `Start eForms Helper.cmd` (installs on first run, calls
   install.cmd by FULL path: with NoDefaultCurrentDirectoryInExePath set, a bare name isn't found) / `.command`.

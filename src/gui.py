@@ -89,6 +89,60 @@ def check_birth_country(s):
     return "That's the United States: answer Yes above" if atf.born_in_us({"place_of_birth": {"country": s}}) else None
 
 
+# ---------- suggested answers (editable dropdowns: typing anything else is fine) ----------
+# Each short list holds only values the repo already uses; each passes its field's check (tests/test_gui.py).
+TRUST_TITLES = ["Settlor", "Trustee", "Co-Trustee", "Grantor"]  # ui defaults (Settlor; Trustee for others),
+#   examples/trust.example.yaml (Co-Trustee), the trust page's old hint (Grantor)
+CLEO_TITLES = ["CHIEF OF POLICE", "SHERIFF"]  # ui default; "your police chief or sheriff" (CLEO page)
+MODELS = ["N/A"]  # ui default, examples/trust.example.yaml, README (template step 5: "e.g. N/A")
+COMMON_CALIBERS = ["9", "22", "5.56", "45", "30"]
+COMMON_LENGTHS = ["12", "6.5", "7"]
+
+
+def _length_key(s):
+    return atf._num(s)
+
+
+def suggestions(values, check=check_need, key=str.upper):
+    """The values in order without blanks, repeats (same key: case-insensitive by default) or any that fail check."""
+    out, seen = [], set()
+    for v in values:
+        v = str(v if v is not None else "").strip()
+        if v and key(v) not in seen and check(v) is None:
+            seen.add(key(v))
+            out.append(v)
+    return out
+
+
+def _most_used(values, key):
+    """Distinct values (same key = one), most used first (ties: first seen), each as it's most often spelled."""
+    groups = {}  # key -> {spelling: count}; dicts keep first-seen order
+    for v in values:
+        v = str(v or "").strip()
+        if v:
+            spell = groups.setdefault(key(v), {})
+            spell[v] = spell.get(v, 0) + 1
+    ranked = sorted(groups.values(), key=lambda s: -sum(s.values()))  # stable: ties keep first-seen order
+    return [max(s, key=s.get) for s in ranked]
+
+
+def suggest_calibers(rows):
+    """Calibers to offer for a suppressor: those in the inventory (rows as atf.load_rows() gives them), most used first,
+    compared with atf.caliber_key (".22" = "22") and spelled as most often typed; then COMMON_CALIBERS. That list is
+    what the repo's own made-up inventories use most: tests/ (9, 22, 5.56, 45 in that order of use, then 30;
+    "12" there is a shotgun gauge, left out) and examples/suppressors.example.csv (22)."""
+    return suggestions(_most_used((r.get("caliber") for r in rows), atf.caliber_key) + COMMON_CALIBERS,
+                       key=atf.caliber_key)
+
+
+def suggest_lengths(rows):
+    """Overall lengths (inches) to offer for a suppressor: those in the inventory, most used first ("12" = "12.0"),
+    then COMMON_LENGTHS: 12 (ui's default, examples/suppressors.example.csv, README), 6.5 (the inches check's own
+    example, tests/test_menu.py) and 7 (tests/test_menu.py). Only values that pass check_inches."""
+    return suggestions(_most_used((r.get("overall_length") for r in rows), _length_key) + COMMON_LENGTHS,
+                       check=check_inches, key=_length_key)
+
+
 def picked_races(races):
     """ui._race: one race = a string (as settings always were), several = a list, in eForms' order."""
     picked = [r for r in atf.RACES if r in races]
@@ -167,6 +221,18 @@ class Setup:
             "description": g("firearm.description", ui.DEFAULT_DESCRIPTION),
             "eft": g("files.eft"), "photo": g("files.photo"), "trust_document": g("files.trust_document"),
             "docs": [dict(d) for d in (self.t.get("docs") or [])]}
+
+    SUGGEST = {"title": ("responsible_persons.0.title", ["Settlor"] + TRUST_TITLES),
+               "cleo_title": ("cleo.title", CLEO_TITLES), "model": ("firearm.model", MODELS),
+               "overall_length": ("firearm.overall_length", COMMON_LENGTHS)}
+
+    def suggest(self, name, kind=None):
+        """What an editable dropdown offers: the saved value, the template's, then the short common list."""
+        pre = self.pre if (kind or self.kind) == "trust" else {}
+        path, common = self.SUGGEST[name]
+        if name == "overall_length":
+            return suggestions([atf._get(self.t, path), *common], check=check_inches, key=_length_key)
+        return suggestions([atf._get(self.t, path), pre.get(path), *common])
 
     def build(self, v):
         """The settings the answers make (ui.settings_flow, step for step). Returns (settings, template copies)."""
@@ -451,6 +517,14 @@ class Form:
         return self.labelled(parent, name, label, lambda p: ttk.Combobox(p, textvariable=v, values=values, width=width,
                                                                           state="readonly", font=self.app.font), **kw)
 
+    def suggest(self, parent, name, label, values, width=24, check=check_need, key=str.upper, **kw):
+        """An editable dropdown: type anything, or pick a suggestion. The field's default comes first; only values that
+        pass check are offered. Saves exactly what's in the box, as an entry would."""
+        v = self.vars[name]
+        values = suggestions([self.defaults.get(name), *values], check=check, key=key)
+        return self.labelled(parent, name, label, lambda p: ttk.Combobox(p, textvariable=v, values=values, width=width,
+                                                                          font=self.app.font), **kw)
+
     def radios(self, parent, name, label, options, var=None, **kw):
         v = var or self.vars[name]
         return self.labelled(parent, name, label, lambda p: radio_row(p, v, options), **kw)
@@ -587,6 +661,7 @@ class App:
             st.theme_use("vista")
         f = self.family
         st.configure(".", font=(f, 11))
+        self.root.option_add("*TCombobox*Listbox.font", (f, 11))  # the dropdown's list (not a ttk widget)
         st.configure("TFrame", background=BG)
         st.configure("Side.TFrame", background=SIDE)
         st.configure("TLabel", background=BG, foreground=INK)
@@ -910,7 +985,8 @@ class Wizard:
         self.header("Trust", "Exactly as on the trust document.")
         g = self.grid()
         self.form.entry(g, "trust_name", "Trust name", width=48, row=0)
-        self.form.entry(g, "title", "Your title in the trust", width=24, row=1, hint="For example Settlor, Trustee, Grantor")
+        self.form.suggest(g, "title", "Your title in the trust", self.s.suggest("title", "trust"), width=24, row=1,
+                          hint="Pick one or type it as the trust document names you")
 
     def check_trust(self):
         v = self.values()
@@ -954,7 +1030,8 @@ class Wizard:
         g, f = self.grid(), self.form
         f.entry(g, "cleo_department", "Agency / department", width=36, row=0, col=0)
         f.entry(g, "cleo_official", "Official's name", width=28, row=0, col=1)
-        f.entry(g, "cleo_title", "Official's title", width=24, row=1, col=0)
+        f.suggest(g, "cleo_title", "Official's title", self.s.suggest("cleo_title", f.vars["kind"].get()), width=24,
+                  row=1, col=0, hint="As on your 5320.23" if f.vars["kind"].get() == "trust" else None)
         f.entry(g, "cleo_street", "Agency street address", width=36, row=2, col=0)
         f.entry(g, "cleo_zip", "Agency ZIP", width=10, row=2, col=1)
         f.entry(g, "cleo_city", "Agency city", width=24, row=3, col=0)
@@ -971,11 +1048,13 @@ class Wizard:
     def page_firearm(self):
         self.header("Firearm", "The same for every suppressor you file.")
         g, f = self.grid(), self.form
-        f.entry(g, "model", "Model", width=20, row=0, col=0)
-        f.entry(g, "overall_length", "Default overall length (inches)", width=10, row=0, col=1,
-                hint="For new suppressors; each one can have its own.")
+        kind = f.vars["kind"].get()
+        f.suggest(g, "model", "Model", self.s.suggest("model", kind), width=20, row=0, col=0)
+        f.suggest(g, "overall_length", "Default overall length (inches)", self.s.suggest("overall_length", kind), width=10,
+                  check=check_inches, key=_length_key, row=0, col=1, hint="For new suppressors; each one can have its own.")
         var = f.vars["description"]
-        count = ttk.Label(self.page, style="Hint.TLabel")
+        under = ttk.Frame(self.page)
+        count = ttk.Label(under, style="Hint.TLabel")
 
         def make(p):
             t = tk.Text(p, width=70, height=3, wrap="word", font=self.app.font, relief="solid", bd=1)
@@ -986,12 +1065,21 @@ class Wizard:
                 if text != var.get():
                     var.set(text)
                 count.configure(text=f"{len(text)} of {atf.DESCRIPTION_MAX} characters")
+
+            def standard():  # only the app's own wording: this is a statement on a federal form
+                t.delete("1.0", "end")
+                t.insert("1.0", ui.DEFAULT_DESCRIPTION)
+                sync()
             t.bind("<KeyRelease>", sync)
             sync()
+            self.desc_text, self.desc_standard = t, standard
             return t
         f.labelled(g, "description", f"Description (up to {atf.DESCRIPTION_MAX} characters; edit if you like)", make,
                    row=1, col=0, colspan=2)
-        count.pack(anchor="w")
+        under.pack(anchor="w", fill="x", pady=(self.app.px(4), 0))
+        self.std_desc = ttk.Button(under, text="Use the standard description", command=self.desc_standard)
+        self.std_desc.pack(side="left")
+        count.pack(side="left", padx=self.app.px(12))
 
     def check_firearm(self):
         v = self.values()
@@ -1137,7 +1225,7 @@ class PersonDialog:
                [("PDF", "*.pdf")], var=self.tpl, row=0, col=0, colspan=2)
         self.read_note = ttk.Label(self.g, text="", style="Good.TLabel")
         self.read_note.grid(row=1, column=0, columnspan=2, sticky="w")
-        f.entry(self.g, "title", "Their title in the trust", width=20, row=2, col=0)
+        f.suggest(self.g, "title", "Their title in the trust", ["Trustee"] + TRUST_TITLES, width=20, row=2, col=0)
         f.entry(self.g, "email", "Email (optional)", width=28, row=2, col=1)
         f.entry(self.g, "first_name", "First name", width=20, row=3, col=0)
         f.entry(self.g, "middle_name", "Middle name or initial", width=20, row=3, col=1)

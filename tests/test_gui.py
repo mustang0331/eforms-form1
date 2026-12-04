@@ -127,6 +127,38 @@ def test_checks():
     assert gui.picked_races(["White", "Asian"]) == ["Asian", "White"] and gui.picked_races(["White"]) == "White"
 
 
+def test_suggest_calibers_and_lengths():
+    rows = [{"caliber": c, "overall_length": n} for c, n in
+            [("45", "7"), (".22", "6.5"), ("22", "6.5"), ("22", "12.0"), ("9mm", ""), ("22", "6.50"), (" ", "long")]]
+    cal = gui.suggest_calibers(rows)
+    assert cal[:3] == ["22", "45", "9mm"]                            # most used first; ".22" = "22", spelled as most typed
+    assert cal[3:] == ["9", "5.56", "30"]                            # then the common list, without what's there already
+    assert gui.suggest_calibers([]) == gui.COMMON_CALIBERS
+    assert gui.suggest_lengths(rows) == ["6.5", "7", "12.0"]         # "6.50" = "6.5"; blank and "long" left out; 12 = 12.0
+    assert gui.suggest_lengths([]) == gui.COMMON_LENGTHS
+    for c in gui.COMMON_CALIBERS:
+        assert gui.check_need(c) is None and ui._one_caliber(c) is True
+    for n in gui.COMMON_LENGTHS:
+        assert gui.check_inches(n) is None
+
+
+def test_suggestions_put_the_saved_value_first_and_pass_the_checks(configured):
+    t = saved()
+    t["responsible_persons"][0]["title"] = "trustee"
+    t["cleo"]["title"] = "SHERIFF"
+    t["firearm"].update(model="MK1", overall_length=6.5)
+    (atf.DATA / "trust.yaml").write_text(yaml.safe_dump(t), encoding="utf-8")
+    s = gui.Setup()
+    assert s.suggest("title") == ["trustee", "Settlor", "Co-Trustee", "Grantor"]       # one Trustee, the saved spelling
+    assert s.suggest("cleo_title") == ["SHERIFF", "CHIEF OF POLICE"]                   # saved, then template = default
+    assert s.suggest("model")[0] == "MK1" and "N/A" in s.suggest("model")
+    assert s.suggest("overall_length") == ["6.5", "12", "7"]
+    for name, check in (("title", gui.check_need), ("cleo_title", gui.check_need), ("model", gui.check_need),
+                        ("overall_length", gui.check_inches)):
+        assert all(check(x) is None for x in s.suggest(name))
+    assert all(gui.check_need(x) is None for x in gui.TRUST_TITLES + gui.CLEO_TITLES + gui.MODELS)
+
+
 # ---------- the window ----------
 @pytest.fixture(scope="session")
 def tk_root():
@@ -243,6 +275,28 @@ def test_window_home_when_set_up(configured, root, monkeypatch):
     assert app.wizard.changed()
     app.wizard.cancel()
     assert app.wizard is None and saved()["cleo"]["title"] == "CHIEF OF POLICE"
+
+
+def test_window_suggestions_and_the_standard_description(configured, root):
+    app = gui.App(root)
+    app.start_wizard(False)
+    w = app.wizard
+    w.i = [k for k, _ in w.steps()].index("firearm")
+    w.show()
+    box = w.form.rings["overall_length"].winfo_children()[0]
+    assert str(box.cget("state")) == "normal" and list(box.cget("values"))[:2] == ["12", "6.5"]   # editable; saved first
+    w.form.vars["overall_length"].set("8.25")                                       # anything can be typed
+    w.desc_text.delete("1.0", "end")
+    w.desc_text.insert("1.0", "SOMETHING ELSE")
+    w.form.vars["description"].set("SOMETHING ELSE")         # as typing does (key events don't reach a hidden window)
+    w.std_desc.invoke()
+    assert w.form.vars["description"].get() == ui.DEFAULT_DESCRIPTION
+    assert w.desc_text.get("1.0", "end").strip() == ui.DEFAULT_DESCRIPTION
+    w.go_next()
+    w.i = len(w.steps()) - 1
+    w.show()
+    w.go_next()                                                                         # save
+    assert saved()["firearm"]["overall_length"] == "8.25" and saved()["firearm"]["description"] == ui.DEFAULT_DESCRIPTION
 
 
 @pytest.mark.skipif(not os.environ.get("ATF_GUI_SHOTS"), reason="set ATF_GUI_SHOTS=<folder> for screenshots (needs Pillow)")
