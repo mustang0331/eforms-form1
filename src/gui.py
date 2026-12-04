@@ -431,14 +431,14 @@ class Form:
     def labelled(self, parent, name, label, make, hint=None, row=0, col=0, colspan=1, wrap=380):
         box = ttk.Frame(parent)
         box.grid(row=row, column=col, columnspan=colspan, sticky="nw", padx=(0, 28), pady=(8, 2))
-        ttk.Label(box, text=label, style="Field.TLabel", wraplength=wrap * colspan, justify="left").pack(anchor="w")
+        ttk.Label(box, text=label, style="Field.TLabel", wraplength=self.app.px(wrap * colspan), justify="left").pack(anchor="w")
         ring = tk.Frame(box, bg=BG, padx=2, pady=2)
         ring.pack(anchor="w", pady=(2, 0))
         make(ring).pack(anchor="w")
-        err = ttk.Label(box, text="", style="Bad.TLabel", wraplength=wrap * colspan)
-        err.pack(anchor="w")
+        err = ttk.Label(box, text="", style="Bad.TLabel", wraplength=self.app.px(wrap * colspan))
+        err.ring = ring  # packed under it only while there is a problem (show), so no blank line otherwise
         if hint:
-            ttk.Label(box, text=hint, style="Hint.TLabel", wraplength=wrap * colspan, justify="left").pack(anchor="w")
+            ttk.Label(box, text=hint, style="Hint.TLabel", wraplength=self.app.px(wrap * colspan), justify="left").pack(anchor="w")
         self.rings[name], self.errs[name] = ring, err
         return box
 
@@ -461,7 +461,11 @@ class Form:
 
         def make(p):
             f = ttk.Frame(p)
-            ttk.Entry(f, textvariable=v, width=width, font=self.app.font).pack(side="left")
+            e = ttk.Entry(f, textvariable=v, width=width, font=self.app.font)
+            e.pack(side="left")
+            end = lambda *a: e.winfo_exists() and e.xview_moveto(1.0)  # noqa: E731  (long paths: show the file name)
+            e.bind("<Configure>", end)  # once it has a size (earlier, scrolling does nothing)
+            v.trace_add("write", lambda *a: e.after_idle(end) if e.winfo_exists() else None)
 
             def pick():
                 cur = Path(ui._clean_path(v.get())).parent if v.get().strip() else Path.home()
@@ -491,7 +495,9 @@ class Form:
             msg = problems.get(name)
             try:
                 ring.configure(bg=BAD if msg else BG)
-                self.errs[name].configure(text=f"⚠  {msg}" if msg else "")
+                err = self.errs[name]
+                err.configure(text=f"⚠  {msg}" if msg else "")
+                err.pack(anchor="w", after=err.ring) if msg else err.pack_forget()
             except tk.TclError:  # no longer on screen
                 pass
         return len(problems)
@@ -552,9 +558,9 @@ class App:
         root.configure(bg=BG)
         self.family = "Segoe UI" if os.name == "nt" else tkfont.nametofont("TkDefaultFont").actual("family")
         self.font = (self.family, 11)
-        scale = max(1.0, root.winfo_fpixels("1i") / 96)
-        root.geometry(f"{int(W * scale)}x{int(H * scale)}")
-        root.minsize(int(900 * scale), int(560 * scale))
+        self.scale = max(1.0, root.winfo_fpixels("1i") / 96)  # 1.25 on a display at 125%
+        root.geometry(f"{self.px(W)}x{self.px(H)}")
+        root.minsize(self.px(900), self.px(560))
         self._styles()
         root.protocol("WM_DELETE_WINDOW", self.close)
         root.bind_all("<MouseWheel>", lambda e: self._wheel(int(-e.delta / 120)))
@@ -563,6 +569,10 @@ class App:
         if first is None:
             first = not (atf.DATA / "trust.yaml").exists()
         self.start_wizard(first) if first else self.home()
+
+    def px(self, n):
+        """Pixels at this display's scale (Tk scales fonts by itself, not pixel sizes)."""
+        return int(n * self.scale)
 
     def _wheel(self, n):
         try:
@@ -610,7 +620,7 @@ class App:
         box = tk.Frame(parent, bg=PANEL, highlightthickness=1, highlightbackground=LINE, padx=16, pady=10)
         for r, (k, val) in enumerate(rows):
             tk.Label(box, text=k, bg=PANEL, fg=MUTED, font=(self.family, 10)).grid(row=r, column=0, sticky="w", padx=(0, 16), pady=2)
-            tk.Label(box, text=str(val), bg=PANEL, fg=INK, font=self.font, wraplength=560, justify="left").grid(
+            tk.Label(box, text=str(val), bg=PANEL, fg=INK, font=self.font, wraplength=self.px(560), justify="left").grid(
                 row=r, column=1, sticky="w", pady=2)
         return box
 
@@ -627,15 +637,15 @@ class App:
             except Exception:
                 problems = ["Your settings couldn't be read: open Change my settings."]
         if note:
-            ttk.Label(body, text=note, style="Good.TLabel", wraplength=900).pack(anchor="w", pady=(10, 0))
+            ttk.Label(body, text=note, style="Good.TLabel", wraplength=self.px(900)).pack(anchor="w", pady=(10, 0))
         if problems:
             ttk.Label(body, text="Fix these before filing (Change my settings):", style="Field.TLabel").pack(anchor="w", pady=(16, 2))
             for p in problems:
-                ttk.Label(body, text=f"•  {p}", style="Bad.TLabel", wraplength=900, justify="left").pack(anchor="w")
+                ttk.Label(body, text=f"•  {p}", style="Bad.TLabel", wraplength=self.px(900), justify="left").pack(anchor="w")
         else:
             ttk.Label(body, text="✔  Your setup is complete.", style="Good.TLabel").pack(anchor="w", pady=(16, 0))
         ttk.Label(body, text="Filing, your inventory and approvals are in the helper's menu, which opens in its own window.",
-                  style="Lead.TLabel", wraplength=900).pack(anchor="w", pady=(16, 18))
+                  style="Lead.TLabel", wraplength=self.px(900)).pack(anchor="w", pady=(16, 18))
         row = ttk.Frame(body)
         row.pack(anchor="w")
         self.main_button(row, "Open the helper", self.open_menu).pack(side="left")
@@ -710,7 +720,7 @@ class Wizard:
     # --- frame: step list | scrolling page | Back / Cancel / Next ---
     def _layout(self):
         root = self.app.root
-        self.side = ttk.Frame(root, style="Side.TFrame", width=270)
+        self.side = ttk.Frame(root, style="Side.TFrame", width=self.app.px(270))
         self.side.pack(side="left", fill="y")
         self.side.pack_propagate(False)
         tk.Frame(root, bg=LINE, width=1).pack(side="left", fill="y")
@@ -755,7 +765,7 @@ class Wizard:
             tk.Label(row, text=mark, width=3, bg=bg, fg=fg, font=(fam, 11, "bold")).pack(side="left", padx=(6, 0), pady=7)
             tk.Label(row, text=name, bg=bg, fg=INK if n < self.i else fg, font=(fam, 11, weight), anchor="w").pack(side="left", fill="x")
         tk.Label(self.side, text="Nothing is saved until the last step.", bg=SIDE, fg=MUTED, font=(fam, 9),
-                 anchor="w", wraplength=230, justify="left").pack(side="bottom", fill="x", padx=22, pady=18)
+                 anchor="w", wraplength=self.app.px(230), justify="left").pack(side="bottom", fill="x", padx=22, pady=18)
 
     def show(self):
         for w in self.page.winfo_children():
@@ -771,7 +781,7 @@ class Wizard:
 
     def header(self, title, lead):
         ttk.Label(self.page, text=title, style="H1.TLabel").pack(anchor="w")
-        ttk.Label(self.page, text=lead, style="Lead.TLabel", wraplength=740, justify="left").pack(anchor="w", pady=(4, 12))
+        ttk.Label(self.page, text=lead, style="Lead.TLabel", wraplength=self.app.px(740), justify="left").pack(anchor="w", pady=(4, 12))
 
     def grid(self):
         g = ttk.Frame(self.page)
@@ -802,7 +812,7 @@ class Wizard:
         self.header("Welcome", "This sets up your details once. You can change them later.")
         box = tk.Frame(self.page, bg=PANEL, highlightthickness=1, highlightbackground=LINE, padx=16, pady=12)
         box.pack(anchor="w", fill="x")
-        tk.Label(box, text=ui.DISCLAIMER, bg=PANEL, fg=INK, font=self.app.font, wraplength=700, justify="left").pack(anchor="w")
+        tk.Label(box, text=ui.DISCLAIMER, bg=PANEL, fg=INK, font=self.app.font, wraplength=self.app.px(700), justify="left").pack(anchor="w")
         g = self.grid()
         self.form.labelled(g, "accept", "Before you start", lambda p: ttk.Checkbutton(
             p, text="I understand and accept", variable=self.accepted), row=0)
@@ -882,7 +892,7 @@ class Wizard:
         pre = _read(atf.read_template, Path(ui._clean_path(choice)) if choice else self.s.tpl)
         if not pre:
             ttk.Label(self.read_box, text="⚠  Couldn't read answers from it (was it made with the generator?). "
-                      "You'll type them in.", style="Bad.TLabel", wraplength=740).pack(anchor="w")
+                      "You'll type them in.", style="Bad.TLabel", wraplength=self.app.px(740)).pack(anchor="w")
             return
         ttk.Label(self.read_box, text=f"✔  Read {len(pre)} answers from it (never the SSN). You'll check them on the next steps.",
                   style="Good.TLabel").pack(anchor="w", pady=(0, 6))
@@ -926,7 +936,7 @@ class Wizard:
             answers[q].trace_add("write", lambda *a: self._warn_yes())
         self.form.entry(g, "upin", "Unique Personal Identification Number (UPIN), if ATF issued you one", width=20,
                         row=len(atf.QUESTIONS_11), hint="Leave it empty if you don't have one.")
-        self.warn = ttk.Label(self.page, text="", style="Bad.TLabel", wraplength=740)
+        self.warn = ttk.Label(self.page, text="", style="Bad.TLabel", wraplength=self.app.px(740))
         self.warn.pack(anchor="w", pady=(10, 0))
         self._warn_yes()
 
@@ -1092,8 +1102,7 @@ class PersonDialog:
         self.top = tk.Toplevel(self.app.root, bg=BG)
         self.top.title("Responsible person")
         self.top.transient(self.app.root)
-        self.top.geometry(f"{int(900 * max(1.0, self.app.root.winfo_fpixels('1i') / 96))}x"
-                          f"{int(640 * max(1.0, self.app.root.winfo_fpixels('1i') / 96))}")
+        self.top.geometry(f"{self.app.px(900)}x{self.app.px(640)}")
         self.top.protocol("WM_DELETE_WINDOW", self.close)
         self.tpl = tk.StringVar(self.app.root, value="")
         self.read_from = None
@@ -1108,7 +1117,7 @@ class PersonDialog:
         ttk.Label(self.scroll.inner, text=f"Responsible person {n}", style="H1.TLabel").pack(anchor="w")
         ttk.Label(self.scroll.inner, text="They make and sign their OWN 5320.23 with the generator (the CLEO where THEY "
                   "live, serial TEMPLATE, caliber 00). Each suppressor's serial, caliber and the filing date are stamped on "
-                  "it: make sure they agree to that.", style="Lead.TLabel", wraplength=780, justify="left").pack(anchor="w", pady=(4, 8))
+                  "it: make sure they agree to that.", style="Lead.TLabel", wraplength=self.app.px(780), justify="left").pack(anchor="w", pady=(4, 8))
         self.g = ttk.Frame(self.scroll.inner)
         self.g.pack(anchor="w")
         self._fields()
