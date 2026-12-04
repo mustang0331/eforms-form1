@@ -8,7 +8,8 @@ echo Installing the eForms Form 1 helper. This takes a few minutes; this window 
 echo.
 rem CI=1 only stops install.cmd pausing at the end; a failed install pauses below instead.
 set "CI=1"
-call install.cmd
+rem By full path: on a PC with NoDefaultCurrentDirectoryInExePath set, cmd won't run a bare name from this folder.
+call "%~dp0install.cmd"
 if errorlevel 1 goto :failed
 :run
 .venv\Scripts\python.exe -c "import tkinter" >nul 2>&1 || goto :notk

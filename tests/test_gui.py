@@ -133,6 +133,9 @@ def tk_root():
     """ONE Tk for the whole run: creating Tk again and again in one process fails now and then on Windows ("Can't
     find a usable tk.tcl"), which skipped a test at random. No display = skipped, except on Windows (a real failure)."""
     tk = pytest.importorskip("tkinter")
+    if os.name == "nt" and os.environ.get("ATF_GUI_SHOTS"):
+        import ctypes
+        ctypes.windll.shcore.SetProcessDpiAwareness(1)  # as gui.main(): screenshots show the real thing
     try:
         r = tk.Tk()
     except tk.TclError as e:
@@ -240,6 +243,92 @@ def test_window_home_when_set_up(configured, root, monkeypatch):
     assert app.wizard.changed()
     app.wizard.cancel()
     assert app.wizard is None and saved()["cleo"]["title"] == "CHIEF OF POLICE"
+
+
+@pytest.mark.skipif(not os.environ.get("ATF_GUI_SHOTS"), reason="set ATF_GUI_SHOTS=<folder> for screenshots (needs Pillow)")
+def test_screenshots(sandbox, root):
+    """Not a check: a PNG of each page with made-up data, to look at (ATF_GUI_SHOTS=<folder>)."""
+    from pathlib import Path
+    ImageGrab = pytest.importorskip("PIL.ImageGrab")
+    out = Path(os.environ["ATF_GUI_SHOTS"])
+    out.mkdir(parents=True, exist_ok=True)
+    f = files(sandbox, "prints.eft", "me.jpg", "trust.pdf", "printer.jpg")
+    tpl = f / "5320.23 signed.pdf"
+    shutil.copy(FIXTURE, tpl)
+    root.deiconify()
+    app = gui.App(root)
+    w = app.wizard
+
+    def shot(name):
+        root.update()
+        root.after(300)
+        root.update()
+        if os.name == "nt":
+            import ctypes
+            hwnd = ctypes.windll.user32.GetParent(root.winfo_id())
+            rect = (ctypes.c_long * 4)()
+            ctypes.windll.dwmapi.DwmGetWindowAttribute(hwnd, 9, ctypes.byref(rect), ctypes.sizeof(rect))
+            box = tuple(rect)
+        else:
+            box = (root.winfo_rootx(), root.winfo_rooty(), root.winfo_rootx() + root.winfo_width(),
+                   root.winfo_rooty() + root.winfo_height())
+        ImageGrab.grab(bbox=box, all_screens=True).save(out / f"{name}.png")
+
+    root.geometry("+20+20")
+    root.lift()
+    root.attributes("-topmost", True)
+    shot("01-welcome")
+    w.accepted.set(True)
+    w.go_next()
+    shot("02-who")
+    w.go_next()
+    w.new_tpl.set(str(tpl))
+    shot("03-template")
+    w.go_next()
+    shot("04-trust")
+    w.go_next()
+    w.form.vars["dob"].set("1/2/80")
+    w.go_next()
+    shot("05-you-error")
+    w.form.vars["dob"].set("01/02/1980")
+    w.form.vars["races"].set(["White"])
+    w.go_next()
+    w.form.vars["cleo_county"].set("Clark")
+    shot("06-cleo")
+    w.go_next()
+    shot("07-firearm")
+    w.go_next()
+    for k, name in (("eft", "prints.eft"), ("photo", "me.jpg"), ("trust_document", "trust.pdf")):
+        w.form.vars[k].set(str(f / name))
+    w.form.vars["docs"].set([{"path": str(f / "printer.jpg"), "description": "3D PRINTER"}])
+    w.show()
+    shot("08-files")
+    w.go_next()
+    shot("09-others")
+    dialog = gui.PersonDialog(w, None)
+    root.update()
+    dialog.top.geometry("+60+60")
+    root.update()
+    import ctypes
+    if os.name == "nt":
+        hwnd = ctypes.windll.user32.GetParent(dialog.top.winfo_id())
+        rect = (ctypes.c_long * 4)()
+        ctypes.windll.dwmapi.DwmGetWindowAttribute(hwnd, 9, ctypes.byref(rect), ctypes.sizeof(rect))
+        root.after(300)
+        root.update()
+        ImageGrab.grab(bbox=tuple(rect), all_screens=True).save(out / "10-person-dialog.png")
+    dialog.close()
+    w.go_next()
+    shot("11-review")
+    w.go_next()
+    shot("12-home")
+    app.start_wizard(False)
+    app.wizard.form.vars["kind"].set("individual")
+    app.wizard.go_next()
+    app.wizard.go_next()
+    shot("13-questions")
+    root.attributes("-topmost", False)
+    root.withdraw()
 
 
 @pytest.mark.skipif(os.name != "nt", reason="Windows shortcuts")
