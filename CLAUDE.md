@@ -179,6 +179,18 @@ plain CLI, kept for debugging/scripting:
   counts up the last digit group; any clash = nothing added), `resolve_flow`, `approvals_flow`, `settings_flow`
   (wizard), `advanced_flow`. `open_file()` uses open / os.startfile / xdg-open. `settings_menu`: All settings, Other
   responsible persons (trust), Check my setup (`check_setup_flow`).
+- **Setup window** (`src/gui.py`, Tkinter, added 2026-12-04 on the gui branch of the user's fork; filing stays in
+  the menu): the first-run wizard as a desktop window. `Setup` (no Tk) = `ui.settings_flow` step for step:
+  `defaults(kind)` (new template wins, kept fills gaps, individuals ignore the template), `build(values)`, `save()`
+  (template copied only on save; returns settings_problems + _check_template), other responsible persons
+  (`person_defaults`, `set_person`, `remove_person`). `tests/test_gui.py` saves the terminal wizard and `Setup` from
+  the same answers and compares the files: keep them identical when either changes. Window: `App` (home when set up:
+  open the menu in a terminal, Change my settings, desktop shortcut via WScript.Shell), `Wizard` (steps skipped for
+  trust vs individual; `Form.refill` = a new template or kind only changes answers still at their old default),
+  `PersonDialog`. Files via the OS Open window (full paths kept). Sizes in px go through `App.px` (display
+  scaling). Tests share ONE Tk (re-creating Tk fails now and then on Windows: "Can't find a usable tk.tcl");
+  `ATF_GUI_SHOTS=<folder>` + Pillow = a PNG of every page. `Start eForms Helper.cmd` (installs on first run, calls
+  install.cmd by FULL path: with NoDefaultCurrentDirectoryInExePath set, a bare name isn't found) / `.command`.
 - **Phone page** (`src/phone.py` + `src/phone.html`; menu `phone_flow` until Enter, CLI `serve` until Ctrl-C): stdlib
   `ThreadingHTTPServer` on 0.0.0.0:8765 (else any free port), `lan_address()` for the link, QR via `segno`
   (requirements; `qr_text` returns None without it). Every request needs `?k=<secrets.token_urlsafe(16)>` made per

@@ -104,6 +104,14 @@ re-running the installer keeps a working `.venv` as it is, and updates from the 
 `.uv` by itself, because `.venv` depends on it; to start the install over, delete both `.venv` and `.uv` and run the
 installer again.
 
+**Easiest: double-click `Start eForms Helper`** (`Start eForms Helper.cmd` on Windows, `Start eForms
+Helper.command` on a Mac). The first time, it installs everything (a few minutes, in a text window that closes by
+itself), then opens the **setup window**: the same questions as the menu's setup, one page at a time, with Choose
+file buttons and a plain message under anything that needs fixing. Nothing is saved until the last page. After
+that, the same file opens a small window to open the helper's menu (filing, inventory, approvals), change your
+settings, or add a desktop shortcut (Windows). On a Mac, if it says the file can't be checked, right-click it and
+choose Open. On Linux, run it from a terminal. You can still use the steps below instead.
+
 **Mac or Linux** (Terminal, in the folder):
 ```bash
 ./install.sh
