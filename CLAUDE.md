@@ -184,7 +184,8 @@ plain CLI, kept for debugging/scripting:
 - **Setup window** (`src/gui.py`, Tkinter, added 2026-12-04 on the gui branch of the user's fork; filing stays in
   the menu): the first-run wizard as a desktop window. `Setup` (no Tk) = `ui.settings_flow` step for step:
   `defaults(kind)` (new template wins, kept fills gaps, individuals ignore the template), `build(values)`, `save()`
-  (template copied only on save; returns settings_problems + _check_template), other responsible persons
+  (template copied only on save; the empty inventory file only without a server, as `ui.menu` / `settings_flow`;
+  returns settings_problems + _check_template), other responsible persons
   (`person_defaults`, `set_person`, `remove_person`). `tests/test_gui.py` saves the terminal wizard and `Setup` from
   the same answers and compares the files: keep them identical when either changes. Window: `App` (home when set up:
   open the menu in a terminal, Change my settings, desktop shortcut via WScript.Shell), `Wizard` (steps skipped for
@@ -202,12 +203,15 @@ plain CLI, kept for debugging/scripting:
 - **Inventory in the window** (`src/gui_inventory.py`, added 2026-12-04; home: `ui.summary` as plain text via
   `gui.inventory_line` + "Your inventory"; gui.py imports it lazily in `App.inventory`, and as `__main__` registers
   itself as `gui` so there's one copy). Screens replace the window's content (`app.screen`): `Inventory` (ttk.Treeview,
-  `VIEWS` = inventory_flow's filters + the SBR view, serial order, `ui.short` numbers, no trust name), `AddSuppressors`
+  `VIEWS` = inventory_flow's filters + the SBR view, serial order, `ui.short` numbers, no trust name; Built / Approved,
+  not built use `BUILD_COLUMNS` = `ui.build_table`'s; `STATUS_INK` = `ui.STATUS`'s colours incl. bold, darkened for
+  white (pending #8A6A00, queued #0E7490), on the WHOLE row: Tk 8.6 Treeview tags items only, cell tags are Tk 9.0),
+  `AddSuppressors`
   (`add_plan` = add_flow's checks incl. `serial_run` clash = nothing added; preview of every serial; askyesno for
   n > 1 as the menu confirms), `EditQueued` (queued rows only = filed/approved locked; One item: serial/caliber/length,
   only CHANGED fields checked (an empty length = the settings' default stays valid), SBR rows `_one_caliber` +
   `nfa_row_problems`, their markings stay in the menu; Several at once: tick column -> `edit_queued_many`, server's
-  per-row failures listed). Every write through `Screen.save`: `remote.ServerError`/`atf.ServerReadOnly` = "Not saved"
+  per-row failures listed; Remove re-reads the rows and says "Removed" only if the row is gone). Every write through `Screen.save`: `remote.ServerError`/`atf.ServerReadOnly` = "Not saved"
   message, nothing changed; offline (`SERVER_STATE["online"] is False`) = last data seen, Add/Edit disabled. Pure
   helpers (`table`, `add_plan`, `edit_changes`, `many_checks`) need no Tk. `tests/test_gui_inventory.py` runs
   `ui.add_flow` and the window from the same answers and compares the CSV bytes; the Tk fixtures live in conftest.

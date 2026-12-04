@@ -21,7 +21,10 @@ except ImportError:
 
 STATUS_TEXT = {"approved": "✔ approved", "filed": "● filed", "pending": "⚠ pending", "": "○ queued",
                "disapproved": "✖ disapproved"}
-STATUS_INK = {"approved": gui.GOOD, "filed": gui.INK, "pending": "#B54708", "": gui.INK, "disapproved": gui.BAD}  # whole row
+# ui.STATUS's colours (green, blue, bold yellow, cyan, bold red), darkened to read on white. The terminal colours only
+# the Status cell; Tk 8.6's ttk.Treeview can only tag whole items (cell tags came in Tk 9.0), so the whole row is coloured.
+STATUS_INK = {"approved": (gui.GOOD, False), "filed": (gui.ACCENT, False), "pending": ("#8A6A00", True),
+              "": ("#0E7490", False), "disapproved": (gui.BAD, True)}  # (colour, bold)
 # ui.inventory_flow's views, in its order (key, label, which rows); "sbrs" is added when there are any
 VIEWS = [("all", "All", lambda r: True), ("approved", "Approved", lambda r: r["status"] == "approved"),
          ("progress", "In progress", lambda r: r["status"] in ui.IN_PROGRESS), ("queued", "Queued", lambda r: r["status"] == ""),
@@ -31,6 +34,8 @@ VIEWS = [("all", "All", lambda r: True), ("approved", "Approved", lambda r: r["s
 COLUMNS = [("serial", "Serial", 120), ("caliber", "Caliber", 70), ("length", "Length", 65), ("status", "Status", 115),
            ("filed", "Filed", 95), ("approved", "Approved", 200), ("days", "Days", 75), ("built", "Built / design", 160),
            ("ident", "App # / eForm", 110)]
+BUILD_COLUMNS = [("serial", "Serial", 120), ("caliber", "Caliber", 80), ("length", "Length", 80),  # ui.build_table
+                 ("approved", "Approved", 120), ("days", "Days", 75), ("built", "Built", 110), ("design", "Design", 220)]
 SBR_COLUMNS = [("serial", "Serial", 120), ("type", "Type", 60), ("caliber", "Caliber/gauge", 110), ("model", "Model", 120),
                ("barrel", "Barrel", 70), ("length", "Length", 70), ("status", "Status", 115), ("approved", "Approved", 170),
                ("ident", "eForm", 115)]
@@ -86,16 +91,18 @@ def serial_label(r):
 
 
 def table(rows, view):
-    """[(serial, values, status)] for a suppressor view, in serial order (ui.inventory_table / build_table)."""
+    """[(serial, values, status)] for a suppressor view, in serial order: ui.inventory_table's columns (COLUMNS), or
+    for Built / Approved, not built ui.build_table's (BUILD_COLUMNS)."""
     keep = {k: f for k, _, f in VIEWS}[view]
-    builds = view in ("built", "unbuilt")
     out = []
     for r in sorted((r for r in rows if keep(r)), key=lambda r: atf.serial_key(r["serial_number"])):
+        if view in ("built", "unbuilt"):
+            out.append((r["serial_number"], (r["serial_number"], r["caliber"], r["overall_length"], r["approved_date"],
+                                             days(r), "✔ built" if atf.is_built(r) else "not built", r["design"]),
+                        r["status"]))
+            continue
         approved = (r["approved_date"] + ("  ⚠ conditions" if r["conditions"] else "")) if r["status"] == "approved" else ""
-        if atf.is_built(r):
-            built = "✔ built" + (f": {r['design']}" if r["design"] else "")
-        else:
-            built = "not built" if builds else ""
+        built = ("✔ built" + (f": {r['design']}" if r["design"] else "")) if atf.is_built(r) else ""
         ident = ui.short(r["application_number"]) or (f"eForm {ui.short(r['eform_id'])}" if r["eform_id"] else "")
         out.append((r["serial_number"], (serial_label(r), r["caliber"], r["overall_length"],
                                          STATUS_TEXT.get(r["status"], r["status"]), r["filed_date"], approved, days(r),
@@ -288,8 +295,8 @@ class Inventory(Screen):
         self.tree.configure(yscrollcommand=sb.set)
         sb.pack(side="right", fill="y")
         self.tree.pack(side="left", fill="both", expand=True)
-        for status, ink in STATUS_INK.items():
-            self.tree.tag_configure(f"s-{status}", foreground=ink)
+        for status, (ink, bold) in STATUS_INK.items():
+            self.tree.tag_configure(f"s-{status}", foreground=ink, font=(app.family, 11, "bold") if bold else (app.family, 11))
         self.under = ttk.Frame(self.body)
         self.under.pack(anchor="w", fill="x", pady=(app.px(8), 0))
         self.fill()
@@ -298,7 +305,7 @@ class Inventory(Screen):
     def fill(self):
         """Show the chosen view (the summary line is always the whole inventory, as in the menu)."""
         view, px = self.view.get(), self.app.px
-        cols = SBR_COLUMNS if view == "sbrs" else COLUMNS
+        cols = SBR_COLUMNS if view == "sbrs" else BUILD_COLUMNS if view in ("built", "unbuilt") else COLUMNS
         self.tree.delete(*self.tree.get_children())
         self.tree.configure(columns=[c for c, _, _ in cols])
         for c, title, width in cols:
@@ -574,6 +581,20 @@ class EditQueued(Screen):
                                    parent=self.app.root):
             return False
         if not self.save(lambda: atf.remove_queued(r["serial_number"], r.get("version"))):
+            return False
+        # remove_queued drops only a row that's still queued: one filed meanwhile stays, and isn't "Removed"
+        rows, problem = load()
+        kept = [x for x in rows if x["serial_number"].upper() == r["serial_number"].upper()]
+        if problem:
+            messagebox.showerror("Not checked", f"{r['serial_number']}: the remove was sent, but your inventory couldn't "
+                                 f"be read again to check it. {problem}", parent=self.app.root)
+            EditQueued(self.app)
+            return False
+        if kept:
+            why = (f"it's no longer queued (now {STATUS_TEXT.get(kept[0]['status'], kept[0]['status'])})"
+                   if kept[0]["status"] else "it's still in the queue")
+            messagebox.showerror("Not removed", f"{r['serial_number']} wasn't removed: {why}.", parent=self.app.root)
+            EditQueued(self.app)
             return False
         EditQueued(self.app, note=f"✔  Removed {r['serial_number']}")
         return True

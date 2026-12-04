@@ -78,6 +78,17 @@ def test_kept_template_and_defaults_change_nothing(configured, answers, screen):
     assert saved() == before and "stamps correctly" in screen.getvalue()
 
 
+def test_settings_save_on_a_server_computer(configured, answers, screen):
+    """On a server computer the server holds the inventory: saving settings makes no local file and raises nothing."""
+    atf.SUPP.unlink(missing_ok=True)
+    (atf.DATA / "server.yaml").write_text(yaml.safe_dump({"addresses": ["https://127.0.0.1:9"], "key": "k"}),
+                                          encoding="utf-8")
+    answers(D, True, *[D] * 10, "SHERIFF", *[D] * 8, D, D, D, True, False, "done")
+    ui.settings_flow()
+    assert saved()["cleo"]["title"] == "SHERIFF" and "stamps correctly" in screen.getvalue()
+    assert not atf.SUPP.exists()
+
+
 def test_new_template_values_win(configured, answers, screen):
     t = saved()
     t["cleo"]["official"] = "OLD CHIEF"

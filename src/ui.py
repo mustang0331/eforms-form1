@@ -1423,7 +1423,7 @@ def settings_flow(first=False):
         atf.FORMS.mkdir(exist_ok=True)
         tpl.write_bytes(new_tpl.read_bytes())
     _save_settings(t, copies)
-    if not atf.SUPP.exists():
+    if not atf.server_settings() and not atf.SUPP.exists():
         atf.save_rows([])
     _report_saved(t, trust_filing, others)
 

@@ -94,6 +94,28 @@ def test_a_new_template_wins_a_kept_one_only_fills_gaps(configured):
     assert s.defaults("individual")["cleo_official"] == "OLD CHIEF"   # an individual has no template
 
 
+def on_a_server():
+    """Server mode with no local inventory file (the server holds it): atf.save_rows raises ServerReadOnly."""
+    atf.SUPP.unlink(missing_ok=True)
+    (atf.DATA / "server.yaml").write_text(yaml.safe_dump({"addresses": ["https://127.0.0.1:9"], "key": "k"}),
+                                          encoding="utf-8")
+    with pytest.raises(atf.ServerReadOnly):
+        atf.save_rows([])
+
+
+def test_window_saves_settings_on_a_server_computer(configured, root):
+    """Saving settings on a server computer: no local inventory is made, nothing raised, the success message shows."""
+    app = gui.App(root)
+    on_a_server()
+    app.start_wizard(False)
+    app.wizard.form.vars["cleo_title"].set("SHERIFF")
+    notes = []
+    app.home = lambda note=None, problems=None: notes.append((note, problems))
+    app.wizard.save()
+    assert notes and notes[0][0].startswith("✔  Settings saved.") and not root.shown   # no "weren't saved" popup
+    assert saved()["cleo"]["title"] == "SHERIFF" and not atf.SUPP.exists()
+
+
 def test_other_responsible_person_add_and_remove(configured):
     f = files(configured, "jane.eft", "jane.jpg")
     theirs = configured / "files" / "jane 5320.pdf"

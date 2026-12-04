@@ -299,7 +299,7 @@ class Setup:
             atf.FORMS.mkdir(exist_ok=True)
             self.tpl.write_bytes(self.new_tpl.read_bytes())
         ui._save_settings(t, copies)
-        if not atf.SUPP.exists():
+        if not atf.server_settings() and not atf.SUPP.exists():  # as ui.menu: a server holds the inventory
             atf.save_rows([])
         self.t, self.new_tpl, self.copies = t, None, {}
         trust_filing = v["kind"] == "trust"

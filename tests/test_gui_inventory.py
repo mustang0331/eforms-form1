@@ -201,6 +201,22 @@ def test_one_item_change_and_remove(configured, root, monkeypatch):
     assert e.remove() is False and "T1" in rows()
     monkeypatch.setattr(gi.messagebox, "askyesno", lambda *a, **k: True)
     assert e.remove() is True and set(rows()) == {"T3", "T4"}
+    assert "Removed T1" in shown(root)
+
+
+def test_a_row_filed_meanwhile_is_not_reported_removed(configured, root, monkeypatch):
+    """Picked while queued, filed (e.g. from the menu) before Remove: remove_queued leaves it, so no "Removed"."""
+    queue(("T1", "9"), ("T2", "9"))
+    app = gui.App(root)
+    e = gi.EditQueued(app)
+    e.pick("T1")
+    now = atf.load_rows()
+    now[0].update(status="filed", application_number="900000001", filed_date="12/01/2026")
+    atf.save_rows(now)
+    monkeypatch.setattr(gi.messagebox, "askyesno", lambda *a, **k: True)
+    assert e.remove() is False and rows()["T1"]["status"] == "filed"
+    assert root.shown[-1][0] == "Not removed" and "T1 wasn't removed: it's no longer queued (now ● filed)" in root.shown[-1][1]
+    assert "Removed T1" not in shown(root) and list(app.screen.tree.get_children()) == ["T2"]
 
 
 def test_a_queued_sbr_gets_its_caliber_checks(configured, root):
@@ -239,8 +255,34 @@ def test_inventory_views_columns_and_no_private_numbers(configured, root):
         inv.view.set(view)
         inv.fill()
         assert list(inv.tree.get_children()) == want, view
-    assert inv.tree.item("T2", "values")[7] == "not built"
     assert "disabled" not in inv.edit_button.state() and inv.add_button.cget("state") == "normal"
+
+
+def test_built_views_have_build_tables_columns(configured, root):
+    """Built / Approved, not built: ui.build_table's columns (Serial Caliber Length Approved Days Built Design)."""
+    inventory_rows()
+    inv = gi.Inventory(gui.App(root), view="built")
+    assert [inv.tree.heading(c, "text") for c in inv.tree.cget("columns")] == \
+        ["Serial", "Caliber", "Length", "Approved", "Days", "Built", "Design"]
+    assert list(inv.tree.item("T10", "values")) == ["T10", "9", "7", "03/01/2026", "55", "✔ built", "PCC Short"]
+    inv.view.set("unbuilt")
+    inv.fill()
+    assert list(inv.tree.item("T2", "values")) == ["T2", "22", "6.5", "02/20/2026", "46", "not built", ""]
+    inv.view.set("all")
+    inv.fill()
+    assert len(inv.tree.cget("columns")) == len(gi.COLUMNS)
+
+
+def test_status_colours_are_the_terminals(configured, root):
+    """ui.STATUS: approved green, filed blue, pending bold yellow, queued cyan, disapproved bold red."""
+    assert set(gi.STATUS_INK) == set(ui.STATUS)
+    for status, (ink, bold) in gi.STATUS_INK.items():
+        assert bold == ("[bold" in ui.STATUS[status]), status
+    inventory_rows()
+    inv = gi.Inventory(gui.App(root))
+    for serial, status in (("T10", "approved"), ("T11", "filed"), ("T12", "pending"), ("T13", "")):
+        tag = inv.tree.item(serial, "tags")[0]
+        assert tag == f"s-{status}" and str(inv.tree.tag_configure(tag, "foreground")) == gi.STATUS_INK[status][0]
 
 
 def test_other_nfa_items_have_their_view(configured, root):
@@ -344,6 +386,9 @@ def test_inventory_screenshots(configured, root, monkeypatch):
     grab(root, out / "20-home.png")
     inv = gi.Inventory(app)
     grab(root, out / "21-inventory.png")
+    inv.view.set("built")
+    inv.fill()
+    grab(root, out / "22-inventory-built.png")
     inv.view.set("unbuilt")
     inv.fill()
     grab(root, out / "22-inventory-unbuilt.png")
