@@ -110,9 +110,20 @@ itself), then opens the **setup window**: the same questions as the menu's setup
 file buttons and a plain message under anything that needs fixing. Titles, the model and the default length have a
 list of common answers to pick from (or type your own), and the description has a button that puts back the
 standard wording. Nothing is saved until the last page. After
-that, the same file opens a small window to open the helper's menu (filing, inventory, approvals), change your
-settings, or add a desktop shortcut (Windows). On a Mac, if it says the file can't be checked, right-click it and
+that, the same file opens a small window to open the helper's menu (filing, approvals), see your inventory, change
+your settings, or add a desktop shortcut (Windows). On a Mac, if it says the file can't be checked, right-click it and
 choose Open. On Linux, run it from a terminal. You can still use the steps below instead.
+
+**Your inventory in the window.** The window's home shows the same one-line count as the menu (suppressors, approved,
+built, in progress, queued) and a **Your inventory** button: a table of everything in serial order with the menu's
+views (All, Approved, In progress, Queued, Built, Approved not built, and SBRs if you have any), application numbers
+shown as their last 4 digits and never your trust's name, so a screenshot is safe to share. From there, **Add
+suppressors** asks how many, the first serial, the caliber and the length (your own most-used calibers and lengths
+are offered first), shows every serial it will add before you add them, and adds nothing if any of them is already in
+your list. **Edit queued items** changes or removes one item that isn't filed yet, or ticks several and changes their
+caliber or length at once; filed and approved items are locked. Adding an SBR, SBS or AOW, and changing an SBR's
+markings, stay in the menu. With an inventory server, a change the server can't take shows a message and nothing
+changes; while the server can't be reached the table shows the last data seen, read-only.
 
 **Mac or Linux** (Terminal, in the folder):
 ```bash

@@ -199,6 +199,18 @@ plain CLI, kept for debugging/scripting:
   scaling). Tests share ONE Tk (re-creating Tk fails now and then on Windows: "Can't find a usable tk.tcl");
   `ATF_GUI_SHOTS=<folder>` + Pillow = a PNG of every page. `Start eForms Helper.cmd` (installs on first run, calls
   install.cmd by FULL path: with NoDefaultCurrentDirectoryInExePath set, a bare name isn't found) / `.command`.
+- **Inventory in the window** (`src/gui_inventory.py`, added 2026-12-04; home: `ui.summary` as plain text via
+  `gui.inventory_line` + "Your inventory"; gui.py imports it lazily in `App.inventory`, and as `__main__` registers
+  itself as `gui` so there's one copy). Screens replace the window's content (`app.screen`): `Inventory` (ttk.Treeview,
+  `VIEWS` = inventory_flow's filters + the SBR view, serial order, `ui.short` numbers, no trust name), `AddSuppressors`
+  (`add_plan` = add_flow's checks incl. `serial_run` clash = nothing added; preview of every serial; askyesno for
+  n > 1 as the menu confirms), `EditQueued` (queued rows only = filed/approved locked; One item: serial/caliber/length,
+  only CHANGED fields checked (an empty length = the settings' default stays valid), SBR rows `_one_caliber` +
+  `nfa_row_problems`, their markings stay in the menu; Several at once: tick column -> `edit_queued_many`, server's
+  per-row failures listed). Every write through `Screen.save`: `remote.ServerError`/`atf.ServerReadOnly` = "Not saved"
+  message, nothing changed; offline (`SERVER_STATE["online"] is False`) = last data seen, Add/Edit disabled. Pure
+  helpers (`table`, `add_plan`, `edit_changes`, `many_checks`) need no Tk. `tests/test_gui_inventory.py` runs
+  `ui.add_flow` and the window from the same answers and compares the CSV bytes; the Tk fixtures live in conftest.
 - **Phone page** (`src/phone.py` + `src/phone.html`; menu `phone_flow` until Enter, CLI `serve` until Ctrl-C): stdlib
   `ThreadingHTTPServer` on 0.0.0.0:8765 (else any free port), `lan_address()` for the link, QR via `segno`
   (requirements; `qr_text` returns None without it). Every request needs `?k=<secrets.token_urlsafe(16)>` made per
