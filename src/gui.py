@@ -419,6 +419,15 @@ def make_shortcut(folder=None):
     return path[-1]
 
 
+def inventory_line():
+    """The terminal home's one-line summary (ui.summary) as plain text; None if the inventory can't be read."""
+    try:
+        from rich.text import Text
+        return Text.from_markup(ui.summary(atf.load_rows())).plain
+    except Exception:  # no inventory file yet, or the server can't be reached with nothing seen
+        return None
+
+
 def save_error():
     """The traceback to out/last_error.txt (as the menu does); returns its path."""
     out = atf.OUT / "last_error.txt"
@@ -719,15 +728,24 @@ class App:
                 ttk.Label(body, text=f"•  {p}", style="Bad.TLabel", wraplength=self.px(900), justify="left").pack(anchor="w")
         else:
             ttk.Label(body, text="✔  Your setup is complete.", style="Good.TLabel").pack(anchor="w", pady=(16, 0))
-        ttk.Label(body, text="Filing, your inventory and approvals are in the helper's menu, which opens in its own window.",
+        line = inventory_line()
+        if line:
+            ttk.Label(body, text=line, style="Lead.TLabel", wraplength=self.px(900)).pack(anchor="w", pady=(16, 0))
+        ttk.Label(body, text="Filing and approvals are in the helper's menu, which opens in its own window. Your inventory "
+                  "(adding suppressors, changing queued ones) is here too.",
                   style="Lead.TLabel", wraplength=self.px(900)).pack(anchor="w", pady=(16, 18))
         row = ttk.Frame(body)
         row.pack(anchor="w")
         self.main_button(row, "Open the helper", self.open_menu).pack(side="left")
+        ttk.Button(row, text="Your inventory", style="Big.TButton", command=self.inventory).pack(side="left", padx=(12, 0))
         ttk.Button(row, text="Change my settings", style="Big.TButton",
                    command=lambda: self.start_wizard(False)).pack(side="left", padx=12)
         if os.name == "nt":
             ttk.Button(row, text="Add a desktop shortcut", style="Big.TButton", command=self.shortcut).pack(side="left")
+
+    def inventory(self):
+        import gui_inventory  # (it imports this module)
+        return gui_inventory.Inventory(self)
 
     def open_menu(self):
         try:
@@ -1291,4 +1309,5 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
+    sys.modules.setdefault("gui", sys.modules[__name__])  # gui_inventory's `import gui` gets this run, not a second copy
     main()
